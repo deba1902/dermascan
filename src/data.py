@@ -8,6 +8,7 @@ several images can belong to the same lesion, so every split is made by
 
 from __future__ import annotations
 
+import gc
 import io
 from dataclasses import dataclass
 from typing import Sequence
@@ -71,13 +72,29 @@ def _normalise(dx: str) -> str:
     return dx.strip().lower().replace("-", "_").replace(" ", "_")
 
 
+_DATAFRAME: pd.DataFrame | None = None
+
+
 def load_dataframe() -> pd.DataFrame:
-    """Download HAM10000 once and return one row per image."""
+    """Download HAM10000 once and return one row per image.
+
+    The frame is cached for the life of the process: the notebook, the training
+    script and the test evaluation all ask for it, and loading it twice on a
+    free Colab runtime runs the session out of memory.
+    """
+    global _DATAFRAME
+    if _DATAFRAME is not None:
+        return _DATAFRAME
+
     from datasets import load_dataset
 
     ds = load_dataset(HF_DATASET)
     frames = [ds[split].to_pandas() for split in ds.keys() if split in ("train", "validation", "test")]
-    df = pd.concat(frames, ignore_index=True).drop_duplicates(subset="image_id")
+    del ds
+    df = pd.concat(frames, ignore_index=True)
+    del frames
+    gc.collect()
+    df = df.drop_duplicates(subset="image_id")
 
     df["dx"] = df["dx"].map(_normalise)
     unknown = sorted(set(df["dx"]) - set(DX_TO_BINARY))
@@ -89,7 +106,9 @@ def load_dataframe() -> pd.DataFrame:
     # Normalise the image column to PIL images once, so every consumer
     # (datasets, plots, Grad-CAM) sees the same thing.
     df["image"] = df["image"].map(to_pil)
-    return df[["image_id", "group", "dx", "label", "image"]]
+    _DATAFRAME = df[["image_id", "group", "dx", "label", "image"]]
+    gc.collect()
+    return _DATAFRAME
 
 
 def group_split(df: pd.DataFrame, seed: int = SEED) -> Splits:
