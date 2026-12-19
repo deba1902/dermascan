@@ -73,14 +73,16 @@ def _normalise(dx: str) -> str:
 
 
 _DATAFRAME: pd.DataFrame | None = None
+_DATASETS: dict[str, object] = {}
+SPLIT_NAMES = ("train", "validation", "test")
 
 
 def load_dataframe() -> pd.DataFrame:
     """Download HAM10000 once and return one row per image.
 
-    The frame is cached for the life of the process: the notebook, the training
-    script and the test evaluation all ask for it, and loading it twice on a
-    free Colab runtime runs the session out of memory.
+    Only the metadata goes into pandas. The pixels stay in the Hugging Face
+    arrow files, which are memory mapped, so ten thousand images do not have to
+    sit in RAM at once; ``get_image`` reads one row when it is needed.
     """
     global _DATAFRAME
     if _DATAFRAME is not None:
@@ -89,12 +91,21 @@ def load_dataframe() -> pd.DataFrame:
     from datasets import load_dataset
 
     ds = load_dataset(HF_DATASET)
-    frames = [ds[split].to_pandas() for split in ds.keys() if split in ("train", "validation", "test")]
-    del ds
-    df = pd.concat(frames, ignore_index=True)
+    frames = []
+    for split in SPLIT_NAMES:
+        if split not in ds:
+            continue
+        table = ds[split]
+        keep = [name for name in table.column_names if name != "image"]
+        part = table.select_columns(keep).to_pandas()
+        part["split"] = split
+        part["idx"] = np.arange(len(part))
+        frames.append(part)
+        _DATASETS[split] = table
+
+    df = pd.concat(frames, ignore_index=True).drop_duplicates(subset="image_id")
     del frames
     gc.collect()
-    df = df.drop_duplicates(subset="image_id")
 
     df["dx"] = df["dx"].map(_normalise)
     unknown = sorted(set(df["dx"]) - set(DX_TO_BINARY))
@@ -103,12 +114,17 @@ def load_dataframe() -> pd.DataFrame:
 
     df["label"] = df["dx"].map(DX_TO_BINARY).astype(int)
     df["group"] = df["lesion_id"].fillna(df["image_id"])
-    # Normalise the image column to PIL images once, so every consumer
-    # (datasets, plots, Grad-CAM) sees the same thing.
-    df["image"] = df["image"].map(to_pil)
-    _DATAFRAME = df[["image_id", "group", "dx", "label", "image"]]
-    gc.collect()
+    _DATAFRAME = df[["image_id", "group", "dx", "label", "split", "idx"]]
     return _DATAFRAME
+
+
+def get_image(row: pd.Series | dict) -> Image.Image:
+    """Open one row's pixels as a PIL image, read from the arrow file."""
+    split = row["split"]
+    table = _DATASETS.get(split)
+    if table is None:
+        raise KeyError(f"unknown split {split!r}; call load_dataframe() first")
+    return to_pil(table[int(row["idx"])]["image"]).convert("RGB")
 
 
 def group_split(df: pd.DataFrame, seed: int = SEED) -> Splits:
@@ -145,8 +161,7 @@ class LesionDataset(Dataset):
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
         row = self.df.iloc[index]
-        image = to_pil(row["image"]).convert("RGB")
-        return self.transform(image), int(row["label"])
+        return self.transform(get_image(row)), int(row["label"])
 
 
 def build_transform(train: bool) -> transforms.Compose:
