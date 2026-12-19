@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DermaScan</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="card">
+    <header>
+      <h1>DermaScan</h1>
+      <p class="sub">A ResNet-18 trained on HAM10000 estimates the chance that a dermoscopic lesion is malignant.</p>
+    </header>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/*" hidden>
+      <span id="dropText">Choose a dermoscopic image, or drop one here</span>
+      <img id="preview" alt="The image you selected" hidden>
+    </label>
+
+    <button id="analyze" disabled>Analyze image</button>
+
+    <section id="result" class="result" hidden>
+      <div class="row">
+        <span id="badge" class="badge"></span>
+        <span id="score" class="score"></span>
+      </div>
+      <div class="bar"><div id="fill"></div></div>
+      <figure class="heat">
+        <img id="heatmap" alt="Grad-CAM heat map over the image">
+        <figcaption>Grad-CAM: where the last convolutional layer looked.</figcaption>
+      </figure>
+      <p id="explain" class="explain"></p>
+    </section>
+
+    <p id="error" class="error" hidden></p>
+
+    <details class="how">
+      <summary>What this model is</summary>
+      <p>
+        ResNet-18 pretrained on ImageNet, fine-tuned on HAM10000 dermoscopic images split by lesion.
+        It answers one question: malignant or benign. It has never seen a phone photo of a mole,
+        so treat any non-dermoscopic image as unreliable.
+      </p>
+    </details>
+
+    <p class="disclaimer">
+      Research demo, not a medical device. Its error rate is whatever the notebook run reports,
+      and it cannot tell you whether to see a doctor.
+    </p>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
