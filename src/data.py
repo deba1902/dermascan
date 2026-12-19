@@ -8,6 +8,7 @@ several images can belong to the same lesion, so every split is made by
 
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -45,6 +46,26 @@ class Splits:
     test: pd.DataFrame
 
 
+def to_pil(value: object) -> Image.Image:
+    """Turn whatever the dataset hands back into a PIL image.
+
+    ``datasets`` can return the image column as a PIL image, as raw bytes, or
+    as a ``{"bytes": ..., "path": ...}`` record depending on the format it read.
+    """
+    if isinstance(value, Image.Image):
+        return value
+    if isinstance(value, dict):
+        payload = value.get("bytes")
+        if payload is not None:
+            return Image.open(io.BytesIO(payload))
+        path = value.get("path")
+        if path:
+            return Image.open(path)
+    if isinstance(value, (bytes, bytearray)):
+        return Image.open(io.BytesIO(bytes(value)))
+    return Image.open(value)
+
+
 def _normalise(dx: str) -> str:
     """Make a raw HAM10000 label match the keys in DX_TO_BINARY."""
     return dx.strip().lower().replace("-", "_").replace(" ", "_")
@@ -65,6 +86,9 @@ def load_dataframe() -> pd.DataFrame:
 
     df["label"] = df["dx"].map(DX_TO_BINARY).astype(int)
     df["group"] = df["lesion_id"].fillna(df["image_id"])
+    # Normalise the image column to PIL images once, so every consumer
+    # (datasets, plots, Grad-CAM) sees the same thing.
+    df["image"] = df["image"].map(to_pil)
     return df[["image_id", "group", "dx", "label", "image"]]
 
 
@@ -102,10 +126,7 @@ class LesionDataset(Dataset):
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
         row = self.df.iloc[index]
-        image = row["image"]
-        if not isinstance(image, Image.Image):
-            image = Image.open(image)
-        image = image.convert("RGB")
+        image = to_pil(row["image"]).convert("RGB")
         return self.transform(image), int(row["label"])
 
 
