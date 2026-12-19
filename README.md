@@ -34,18 +34,24 @@ train and test.
 ## Results
 
 Every number below comes from one run of `notebook/DermaScan_HAM10000.ipynb` on a free Colab
-GPU. The table is filled by that run; until it has been run, it holds no numbers.
+T4 GPU: two epochs with the backbone frozen, three with the whole network, batch size 16,
+seed 42. The test split was scored once, at the threshold tuned on validation.
 
 | metric | value |
 | --- | --- |
-| accuracy | filled by the notebook run |
-| precision | filled by the notebook run |
-| recall | filled by the notebook run |
-| F1 | filled by the notebook run |
-| ROC-AUC | filled by the notebook run |
-| threshold (tuned on validation) | filled by the notebook run |
-| confusion matrix | filled by the notebook run |
-| test images / lesions | filled by the notebook run |
+| accuracy | 0.8635 |
+| precision | 0.6431 |
+| recall | 0.7037 |
+| F1 | 0.6720 |
+| ROC-AUC | 0.9187 |
+| threshold (tuned on validation) | 0.68 |
+| confusion matrix (tp / fp / fn / tn) | 209 / 116 / 88 / 1081 |
+| test images / lesions | 1494 / 1121 |
+
+Reading it: about one image in five is malignant, so 0.86 accuracy on its own would be
+misleading. Recall of 0.70 means the model catches roughly seven malignant lesions in ten,
+and the AUC of 0.92 says the ranking is the strong part while the fixed threshold is the
+weaker one.
 
 ## Run it
 
