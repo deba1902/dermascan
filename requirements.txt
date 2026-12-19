@@ -1,8 +1,8 @@
 # The versions the notebook installs.
 torch==2.6.0
 torchvision==0.21.0
-numpy==2.1.3
-pandas==2.2.3
+numpy
+pandas
 pillow==11.1.0
 datasets==3.3.2
 matplotlib==3.10.0
